@@ -562,7 +562,7 @@ function foodResults() {
     const rh = rs.map((r) => `<button class="lib-row" data-act="rec-pick" data-id="${r.id}"><span><b>🍽 ${esc(r.name)}</b><small>recipe · 1 serving · ${r.per.k} kcal · ${r.per.p} g P</small></span></button>`).join('');
     if (rh) return rh + list.map((f) => `<button class="lib-row" data-act="food-pick" data-id="${f.id}"><span><b>${esc(f.name)}</b><small>${esc(f.portion)} · ${f.k} kcal · ${f.p} g P</small></span></button>`).join('');
   }
-  else if (ui.foodCat === 'Recent') { list = recentFoods(); if (!list.length) list = FOODS.filter((f) => ['injera', 'egg', 'chicken-breast', 'rice', 'potato', 'shiro', 'tibs', 'cheddar', 'ayib', 'misir'].includes(f.id)); }
+  else if (ui.foodCat === 'Recent') { list = recentFoods(); if (!list.length) list = FOODS.filter((f) => ['leanfit-choc', 'injera', 'egg', 'chicken-breast', 'rice', 'potato', 'shiro', 'tibs', 'cheddar', 'ayib', 'misir'].includes(f.id)); }
   else if (ui.foodCat === 'Recipes') {
     const rs = S.recipes || [];
     return rs.length ? rs.map((r) => `<button class="lib-row" data-act="rec-pick" data-id="${r.id}"><span><b>${esc(r.name)}</b><small>1 serving · ${r.per.k} kcal · ${r.per.p} g P</small></span></button>`).join('') : '<p class="muted small pad">No recipes yet — add them in Food → Recipes.</p>';

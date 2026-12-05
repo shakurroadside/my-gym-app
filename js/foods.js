@@ -45,6 +45,7 @@ export const FOODS = [
   F('lentils', 'Lentils, cooked', 'Protein', '1 cup', 230, 18, 40, 1, 200),
   F('chickpeas', 'Chickpeas, cooked', 'Protein', '1 cup', 270, 15, 45, 4, 165),
   F('whey', 'Protein shake (whey, water)', 'Protein', '1 scoop', 120, 24, 3, 2, 30),
+  F('leanfit-choc', 'LeanFit Whey Isolate — Chocolate', 'Protein', '1 scoop (32 g) in water', 110, 26, 2, 0.5, 32, 'Pre-workout: add 1 banana for energy'),
 
   // ── Eggs & dairy ──
   F('egg', 'Egg, boiled', 'Eggs & dairy', '1 large egg', 72, 6, 0, 5, 50),
