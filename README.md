@@ -3,7 +3,7 @@
 A personal workout, food and progress app for iPhone, built around one gym
 (Fit4Less Edmonton North) and one goal: lose fat (83 → 77 kg), core first, then upper body.
 
-- **Plan** – 3-day full body (Mon / Wed / Fri), supersets, core every session, 7-week blocks
+- **Plan** – 4-day Upper/Lower (Mon / Tue / Thu / Fri), straight sets, core every session, 7-week blocks
   (Learn → Build → Deload), automatic warm-up sets and deload week. Roadmap: barbell squat
   returns in Block 2; strength phase after goal weight.
 - **Workouts** – log weight × reps (kg or lb per machine), timed holds (both sides), cardio.

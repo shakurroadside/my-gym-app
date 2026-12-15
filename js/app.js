@@ -56,15 +56,25 @@ if (!S.migr.curl) {
   for (const d of S.program?.days || []) for (const x of d.items) if (x.exId === 'seated-leg-curl') x.exId = 'lying-leg-curl';
   S.migr.curl = true;
 }
+// v4: 4-day Upper/Lower (Mon/Tue/Thu/Fri). Keep the block start so the week/phase doesn't restart;
+// next workout = the next scheduled weekday from today.
+if (!S.migr.v4plan) {
+  const oldStart = S.program?.start;
+  S.program = defaultProgram();
+  if (oldStart) S.program.start = oldStart;
+  const today = new Date().getDay();
+  const done = (S.workouts || []).some((w) => new Date(w.start).toDateString() === new Date().toDateString());
+  const i = S.program.days.findIndex((d) => (done ? d.day > today : d.day >= today));
+  S.nextDay = i < 0 ? 0 : i;
+  S.migr.v4plan = true;
+}
 // Block 2 (week 8+): barbell back squat replaces goblet squat on Friday.
 function applyBlock2() {
   if (S.migr.block2 || !S.program?.start) return false;
   if (phase(S.program.start).block < 2) return false;
-  const d = S.program.days.find((x) => x.id === 'f3');
+  const d = S.program.days.find((x) => x.items.some((y) => y.exId === 'goblet-squat'));
   const it = d?.items.find((x) => x.exId === 'goblet-squat');
-  if (it) Object.assign(it, { exId: 'bb-squat', sets: 3, repMin: 8, repMax: 10, rest: 60 });
-  const row = d?.items.find((x) => x.exId === 'machine-row');
-  if (row) row.rest = 120;
+  if (it) Object.assign(it, { exId: 'bb-squat', sets: 3, repMin: 8, repMax: 10, rest: 150 });
   S.migr.block2 = true;
   return true;
 }
@@ -1689,7 +1699,7 @@ const A = {
     a.href = URL.createObjectURL(file); a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   },
-  'reset-plan': () => { if (confirm('Replace your plan with the recommended 3-day plan? Your history stays.')) { S.program = defaultProgram(); S.nextDay = 0; commit(true); render(); toast('Plan reset'); } },
+  'reset-plan': () => { if (confirm('Replace your plan with the recommended 4-day plan? Your history stays.')) { S.program = defaultProgram(); S.nextDay = 0; commit(true); render(); toast('Plan reset'); } },
   wipe: () => {
     if (!confirm('Erase ALL data on this phone — workouts, weights, plan? This cannot be undone.')) return;
     if (!confirm('Really erase everything?')) return;
