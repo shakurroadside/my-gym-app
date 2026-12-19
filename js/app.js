@@ -991,7 +991,7 @@ function vCheckin() {
 
   // recommendations
   const rec = [];
-  if (wos.length < P.days.length) rec.push(['📅', `You trained ${wos.length} of ${P.days.length} days. Consistency beats everything — book your sessions like appointments (Mon · Wed · Fri).`]);
+  if (wos.length < P.days.length) rec.push(['📅', `You trained ${wos.length} of ${P.days.length} days. Consistency beats everything — book your sessions like appointments (Mon · Tue · Thu · Fri).`]);
   else rec.push(['✅', `All ${P.days.length} workouts done. That's exactly how results happen.`]);
   if (fw.days < 4) rec.push(['🍽', `Food logged on ${fw.days}/7 days. Log at least 5 days (photo + quick add counts) so the calorie advice is accurate.`]);
   if (fw.days >= 3 && fw.protein < T.protein * 0.9) rec.push(['🥚', `Protein averaged ${r0(fw.protein)} g (target ${T.protein} g). Easy wins: +3 eggs at breakfast, a palm of chicken at lunch, ayib or Greek yogurt as a snack.`]);
@@ -1000,6 +1000,8 @@ function vCheckin() {
     const low = Object.entries(planned).filter(([m, n]) => (done[m] || 0) < n * 0.7).map(([m, n]) => `${m} ${done[m] || 0}/${n}`);
     if (low.length) rec.push(['💪', `Some sets were skipped (${low.join(', ')}). Finish every pair — ${low.some((l) => l.startsWith('Core')) ? 'your core work is at the end of each session and it\'s your #1 goal.' : 'those sets are what build the muscle.'}`]);
   }
+  const flop = [...new Set(wos.flatMap((w) => w.entries.filter((e) => e.felt === -1).map((e) => getEx(e.exId)?.name).filter(Boolean)))];
+  if (flop.length) rec.push(['🎯', `Didn't feel it: ${flop.slice(0, 4).join(', ')}. Go ~10% lighter with 3 s down and a 1 s squeeze. If it keeps happening, ask your coach to swap it.`]);
   if (prs.length) rec.push(['🏆', `New records: ${prs.slice(0, 4).join(', ')}${prs.length > 4 ? '…' : ''}.`]);
   rec.push(['🗓', nextPh.name === 'Deload' ? 'Next week is a DELOAD: same weights, half the sets. The app does it for you.' : nextPh.name === 'Learn' ? 'Next week: leave ~3 reps in reserve and nail your form.' : 'Next week: push to 1–2 reps in reserve and beat last week by one rep or one weight step.']);
 
@@ -1061,6 +1063,8 @@ function vSettings() {
   <section class="card form">
     <h3>Workout</h3>
     <label class="toggle"><span>Beep when rest is over</span><input type="checkbox" data-in="setting" data-f="sound" ${S.settings.sound ? 'checked' : ''}></label>
+    <label class="toggle"><span>Soft ticks in the tempo guide</span><input type="checkbox" data-in="setting" data-f="tempoSound" ${S.settings.tempoSound !== false ? 'checked' : ''}></label>
+    <p class="muted small">Sounds mix with your music — they never pause it. iPhone on silent = no sounds (the screen still guides you).</p>
     <p class="muted small">Each exercise remembers its own unit (kg or lb) and weight jump — change them on the exercise's page or by tapping the KG/LB header during a workout.</p>
   </section>
   <section class="card form">
@@ -1168,6 +1172,21 @@ function vWorkout() {
   <button class="btn ghost danger" data-act="discard">Discard workout</button>`;
 }
 
+function feltMuscle(ex) {
+  const p = HOWTO[ex.id]?.p;
+  const m = Array.isArray(p) ? p[0] : p;
+  return ((m && (MUSCLE_NAMES[m] || m)) || ex.muscle || 'target muscle').toLowerCase();
+}
+// Last 3 times you rated this exercise — 2+ thumbs-down → coaching tip.
+function feltHistory(exId) {
+  return S.workouts.flatMap((w) => w.entries.filter((e) => e.exId === exId && e.felt).map((e) => e.felt)).slice(-3);
+}
+function feltHint(exId) {
+  const h = feltHistory(exId), bad = h.filter((v) => v < 0).length;
+  if (bad < 2) return '';
+  return `<p class="sug down">👎 You didn't feel this ${bad} of the last ${h.length} times. This time go ~10% lighter than the tip above, 3 s down, 1 s squeeze, full stretch at the bottom. Still nothing next time? We'll swap it.</p>`;
+}
+
 function exCard(e, i, lbl = '') {
   const ex = getEx(e.exId);
   const hist = history(e.exId);
@@ -1199,17 +1218,20 @@ function exCard(e, i, lbl = '') {
       <div class="tools"><button class="ib" data-act="ex-detail" data-id="${e.exId}" aria-label="How to">${icon('info')}</button><button class="ib" data-act="wk-swap" data-i="${i}" aria-label="Swap">${icon('swap')}</button><button class="ib" data-act="wk-del" data-i="${i}" aria-label="Remove">${icon('x')}</button></div>
     </div>
     ${e.sug?.msg ? `<p class="sug ${sugCls}">${esc(e.sug.msg)}</p>` : ''}
+    ${feltHint(e.exId)}
+    ${ex.type === 'reps' ? `<div class="tempo-row"><span>⬆ 1 s · ⏸ 1 s squeeze · ⬇ <b>3 s down</b></span><button class="btn sm" data-act="tempo-go" data-i="${i}">▶ Tempo guide</button></div>` : ''}
     <input class="note" data-in="ex-note" data-id="${e.exId}" value="${esc(note)}" placeholder="📝 Machine settings (seat, pin, handle)…">
     <div class="set-row head"><span>Set</span><span>Last</span>${isTime ? '<span>Seconds</span><span></span>' : `<button class="unit" data-act="ex-unit" data-i="${i}">${bwOnly ? '+kg' : e.unit.toUpperCase()} ⇄</button><span>Reps</span>`}<span>✓</span></div>
     ${rows}
     <div class="btn-row"><button class="btn sm" data-act="set-add" data-i="${i}">${icon('plus')} Set</button>${e.sets.length > 1 ? `<button class="btn sm" data-act="set-rm" data-i="${i}">− Set</button>` : ''}</div>
+    ${allDone && ex.type === 'reps' ? `<div class="felt"><span>Did you feel it in the ${esc(feltMuscle(ex))}?</span><button class="chip ${e.felt === 1 ? 'on' : ''}" data-act="felt" data-i="${i}" data-v="1">👍 Yes</button><button class="chip ${e.felt === -1 ? 'on bad' : ''}" data-act="felt" data-i="${i}" data-v="-1">👎 Not really</button></div>` : ''}
   </section>`;
 }
 
 function finishWorkout() {
   const A = S.active;
   const entries = A.entries
-    .map((e) => ({ exId: e.exId, unit: e.unit, sets: e.sets.filter((s) => s.done).map(({ w, reps, secs, warm }) => ({ w: w === '' ? 0 : +w, reps: +reps || 0, secs: +secs || 0, warm: !!warm, done: true })) }))
+    .map((e) => ({ exId: e.exId, unit: e.unit, ...(e.felt ? { felt: e.felt } : {}), sets: e.sets.filter((s) => s.done).map(({ w, reps, secs, warm }) => ({ w: w === '' ? 0 : +w, reps: +reps || 0, secs: +secs || 0, warm: !!warm, done: true })) }))
     .filter((e) => e.sets.length);
   const cardio = [A.warm, A.fin].filter((c) => c && c.done).map((c) => ({ exId: c.exId, min: +c.min || 0, speed: +c.speed || 0, incline: +c.incline || 0 }));
   if (!entries.length && !cardio.length) {
@@ -1274,6 +1296,8 @@ let T = null;
 let actx = null;
 function unlockAudio() {
   try {
+    // iPhone: mix our beeps into your music instead of pausing it
+    if (navigator.audioSession && navigator.audioSession.type !== 'ambient') navigator.audioSession.type = 'ambient';
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
   } catch {}
@@ -1292,6 +1316,74 @@ function beep(n = 3) {
   }
   navigator.vibrate?.([200, 100, 200]);
 }
+function tone(freq, dur = 0.12, vol = 0.25) {
+  if (!actx) return;
+  try {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.frequency.value = freq; o.connect(g); g.connect(actx.destination);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+
+// ── Tempo guide: on-screen 1-1-3 countdown (UP 1s · SQUEEZE 1s · DOWN 3s), optional soft ticks ──
+const TEMPO = [['UP', 1, 'up'], ['SQUEEZE', 1, 'hold'], ['DOWN', 3, 'down']];
+const REP_SEC = TEMPO.reduce((a, x) => a + x[1], 0);
+let TG = null;
+function tempoStart(i) {
+  const e = S.active?.entries[i];
+  if (!e) return;
+  unlockAudio();
+  TG = { i, start: Date.now() + 3000, max: e.item.repMax, name: getEx(e.exId)?.name || '', lastKey: '', reps: 0 };
+  let el = $('#tempo');
+  if (!el) { el = document.createElement('div'); el.id = 'tempo'; el.className = 'tempo-ov'; document.body.appendChild(el); }
+  el.hidden = false;
+  TG.iv = setInterval(tempoTick, 80);
+  tempoTick();
+}
+function tempoTick() {
+  const el = $('#tempo');
+  if (!TG || !el) return;
+  const now = Date.now(), snd = S.settings.tempoSound !== false;
+  let word, count, cls, key;
+  if (now < TG.start) {
+    count = Math.ceil((TG.start - now) / 1000); word = 'GET READY'; cls = 'ready'; key = 'r' + count;
+    if (key !== TG.lastKey && snd) tone(660, 0.08, 0.15);
+  } else {
+    const t = (now - TG.start) / 1000, rep = Math.floor(t / REP_SEC);
+    TG.reps = rep;
+    if (rep >= TG.max) return tempoStop(true);
+    let r = t - rep * REP_SEC, k = 0;
+    while (r >= TEMPO[k][1]) { r -= TEMPO[k][1]; k++; }
+    const [w, len, c] = TEMPO[k];
+    word = w; cls = c; count = len > 1 ? Math.ceil(len - r) : '';
+    key = rep + ':' + k + ':' + count;
+    if (key !== TG.lastKey && snd) tone(c === 'up' ? 1046 : c === 'hold' ? 784 : 523, c === 'down' ? 0.09 : 0.14, c === 'down' ? 0.14 : 0.22);
+  }
+  if (key === TG.lastKey) return;
+  TG.lastKey = key;
+  el.className = 'tempo-ov tg-' + cls;
+  el.innerHTML = `<p class="tg-name">${esc(TG.name)} · 1 s up · 1 s squeeze · 3 s down</p>
+    <div class="tg-word">${word}</div><div class="tg-count">${count}</div>
+    <p class="tg-reps">Rep <b>${Math.min(TG.reps + 1, TG.max)}</b> of ${TG.max}</p>
+    <div class="tg-btns"><button class="btn big" data-act="tempo-snd">${S.settings.tempoSound !== false ? '🔊 Sound on' : '🔇 Sound off'}</button><button class="btn primary big" data-act="tempo-stop">Done</button></div>`;
+}
+function tempoStop(full = false) {
+  if (!TG) return;
+  clearInterval(TG.iv);
+  const reps = full ? TG.max : TG.reps, i = TG.i;
+  TG = null;
+  const el = $('#tempo'); if (el) el.hidden = true;
+  const e = S.active?.entries[i];
+  if (e && reps > 0) {
+    const s = e.sets.find((x) => !x.done && !x.warm);
+    if (s) { s.reps = reps; commit(); render(); }
+    toast(`${reps} slow reps logged in your next set — tick it ✓`);
+  }
+}
+
 function startTimer(sec, label = 'Rest', after = null) {
   T = { end: Date.now() + sec * 1000, total: sec, label, after };
   tick();
@@ -1699,6 +1791,10 @@ const A = {
     }
     commit(); render();
   },
+  felt: (el) => { const e = S.active.entries[+el.dataset.i], v = +el.dataset.v; e.felt = e.felt === v ? 0 : v; commit(); render(); if (e.felt === -1) toast('Noted — next time: lighter, slower, squeeze'); },
+  'tempo-go': (el) => tempoStart(+el.dataset.i),
+  'tempo-stop': () => tempoStop(),
+  'tempo-snd': () => { S.settings.tempoSound = S.settings.tempoSound === false; commit(); if (TG) TG.lastKey = ''; tempoTick(); },
   'set-warm': (el) => { const s = S.active.entries[+el.dataset.i].sets[+el.dataset.j]; s.warm = !s.warm; commit(); render(); },
   'set-add': (el) => {
     const e = S.active.entries[+el.dataset.i];

@@ -381,3 +381,22 @@ details.tip summary { font-weight: 700; cursor: pointer; color: var(--accent); }
 .scan-stats > div small { display: block; }
 .badge.warn { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
 select { font: inherit; color: inherit; background: var(--card2, transparent); border: 1px solid var(--line, #444); border-radius: 10px; padding: 10px; width: 100%; }
+
+/* tempo cue + guide */
+.tempo-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.tempo-row b { color: var(--text); }
+.tempo-ov { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--text); text-align: center; transition: background .15s; }
+.tempo-ov[hidden] { display: none; }
+.tempo-ov.tg-up { background: color-mix(in srgb, var(--accent) 35%, var(--bg)); }
+.tempo-ov.tg-hold { background: color-mix(in srgb, #ffb020 38%, var(--bg)); }
+.tempo-ov.tg-down { background: color-mix(in srgb, #3b82f6 32%, var(--bg)); }
+.tg-name { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+.tg-word { font-size: 56px; font-weight: 800; letter-spacing: .02em; line-height: 1; }
+.tg-count { font-size: 120px; font-weight: 800; line-height: 1.05; min-height: 126px; font-variant-numeric: tabular-nums; }
+.tg-reps { font-size: 20px; margin: 4px 0 24px; }
+.tg-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 420px; }
+/* felt it */
+.felt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+.felt span { flex: 1 1 100%; color: var(--muted); }
+.chip.on.bad { background: var(--danger); border-color: var(--danger); color: #fff; }

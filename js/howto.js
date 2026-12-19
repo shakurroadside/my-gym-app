@@ -410,5 +410,5 @@ export function breathing(ex) {
 
 export function tempo(ex) {
   if (ex.type === 'time' || ex.type === 'cardio') return '';
-  return 'Lift in about 1 second · pause · lower slowly in 2–3 seconds. No bouncing.';
+  return 'Lift in 1 second · squeeze 1 second · lower slowly in 3 seconds. No bouncing. Use the ▶ Tempo guide during your set.';
 }
