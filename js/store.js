@@ -15,6 +15,7 @@ export function defaults() {
     exNotes: {}, // seat height, pin position…
     workouts: [],
     body: [], // {id, date, kg, waist}
+    scans: [], // smart-scale body scans
     food: {}, // 'YYYY-MM-DD' → {breakfast, lunch, dinner, snack, photos}
     customFoods: {},
     savedMeals: [],

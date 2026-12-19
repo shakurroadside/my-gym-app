@@ -68,6 +68,14 @@ if (!S.migr.v4plan) {
   S.nextDay = i < 0 ? 0 : i;
   S.migr.v4plan = true;
 }
+// First smart-scale reading (taken after a workout, at night).
+if (!S.migr.scan1) {
+  S.scans = S.scans || [];
+  S.scans.push({ id: 'scan-first', date: new Date(2026, 11, 18, 21, 0).getTime(), cond: 'after',
+    weight: 82.05, bf: 20.4, fatKg: 16.74, skm: 42.1, muscle: 62.11, visceral: 9, water: 57.4, protein: 18.2,
+    bmr: 1780, ffm: 65.3, whr: 0.96, trunkFat: 9.21, smi: 8.3 });
+  S.migr.scan1 = true;
+}
 // Block 2 (week 8+): barbell back squat replaces goblet squat on Friday.
 function applyBlock2() {
   if (S.migr.block2 || !S.program?.start) return false;
@@ -336,6 +344,75 @@ function vLibrary() {
 }
 
 // ───────────────────────── PROGRESS ─────────────────────────
+// ---------- Body scan (smart scale) ----------
+const SCAN_F = [
+  ['weight', 'Weight', 'kg', -1], ['bf', 'Body fat', '%', -1], ['fatKg', 'Fat mass', 'kg', -1],
+  ['skm', 'Skeletal muscle', 'kg', 1], ['muscle', 'Muscle mass', 'kg', 1], ['ffm', 'Fat-free weight', 'kg', 1],
+  ['visceral', 'Visceral fat', '', -1], ['trunkFat', 'Trunk (belly) fat', 'kg', -1], ['whr', 'Waist-to-hip', '', -1],
+  ['waist', 'Waist (tape)', 'cm', -1], ['water', 'Body water', '%', 0], ['protein', 'Protein', '%', 0],
+  ['smi', 'SMI', '', 1], ['bmr', 'BMR', 'kcal', 0],
+];
+const SCAN_COND = { morning: 'Morning, before food', after: 'After workout / evening', other: 'Other time' };
+const scansSorted = () => [...(S.scans || [])].sort((a, z) => a.date - z.date);
+function scanDelta(key, a, b, better) {
+  if (a?.[key] == null || b?.[key] == null) return '';
+  const d = Math.round((b[key] - a[key]) * 100) / 100;
+  if (!d) return '<small class="muted">±0</small>';
+  const good = better ? Math.sign(d) === better : null;
+  return `<small class="${good == null ? 'muted' : good ? 'dgood' : 'dbad'}">${d > 0 ? '+' : ''}${fmtW(d)}</small>`;
+}
+function scanCard() {
+  const sc = scansSorted();
+  const add = '<button class="btn sm" data-act="scan-add">+ Add scan</button>';
+  if (!sc.length) return `<section class="card"><div class="split"><h3>Body scan</h3>${add}</div><p class="muted small">Enter the numbers from your smart scale to track fat vs muscle.</p></section>`;
+  const f = sc[0], l = sc[sc.length - 1];
+  const tile = (k) => { const F = SCAN_F.find((x) => x[0] === k); return l[k] == null ? '' : `<div><b>${fmtW(l[k])}${F[2] === '%' ? '%' : ''}</b><small>${F[1]}${F[2] && F[2] !== '%' ? ' ' + F[2] : ''}</small>${sc.length > 1 ? scanDelta(k, f, l, F[3]) : ''}</div>`; };
+  let check = '';
+  if (sc.length > 1 && f.skm != null && l.skm != null) {
+    const d = l.skm - f.skm;
+    check = d < -1
+      ? `<p class="badge warn">⚠️ Skeletal muscle down ${fmtW(Math.round(-d * 10) / 10)} kg since your first scan. Eat your full protein, push sets hard, and don't cut calories further.</p>`
+      : '<p class="badge up">✅ Muscle kept — the weight you lose is fat.</p>';
+  }
+  const bfPts = sc.filter((x) => x.bf != null).map((x) => ({ x: x.date, y: x.bf }));
+  return `<section class="card">
+    <div class="split"><h3>Body scan</h3>${add}</div>
+    <p class="muted small">Latest: ${fmtDate(l.date, { day: 'numeric', month: 'short' })} · ${SCAN_COND[l.cond] || ''}${sc.length > 1 ? ` · change since ${fmtDate(f.date, { day: 'numeric', month: 'short' })}` : ''}</p>
+    <div class="stats scan-stats">${['bf', 'skm', 'trunkFat', 'visceral'].map(tile).join('')}</div>
+    ${check}
+    ${bfPts.length > 1 ? `<h4>Body fat %</h4>${lineChart(bfPts, { unit: '%' })}` : ''}
+    ${l.cond !== 'morning' ? '<p class="muted small">💡 For comparable numbers, scan in the <b>morning</b>, after the toilet, before eating or drinking. After a workout or at night, water shifts make body fat read higher or lower. Watch the trend every 2–4 weeks, not single readings.</p>' : '<p class="muted small">Scan every 2–4 weeks, same conditions. Goal: body fat and trunk fat go down, skeletal muscle stays.</p>'}
+    <ul class="hist">${[...sc].reverse().map((x) => `<li><button class="link" data-act="scan-view" data-id="${x.id}"><span><b>${fmtDate(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</b><small>${SCAN_COND[x.cond] || ''}</small></span><b>${x.bf != null ? x.bf + '% fat' : ''}${x.skm != null ? ' · ' + x.skm + ' kg muscle' : ''}</b></button></li>`).join('')}</ul>
+  </section>`;
+}
+function scanView(id) {
+  const sc = scansSorted(), i = sc.findIndex((x) => x.id === id), x = sc[i], prev = sc[i - 1];
+  if (!x) return;
+  openSheet(`<h2>Body scan</h2><p class="muted">${fmtDate(x.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${SCAN_COND[x.cond] || ''}</p>
+    <ul class="hist">${SCAN_F.filter((F) => x[F[0]] != null).map((F) => `<li><span>${F[1]}</span><span><b>${fmtW(x[F[0]])} ${F[2]}</b> ${prev ? scanDelta(F[0], prev, x, F[3]) : ''}</span></li>`).join('')}</ul>
+    ${prev ? '<p class="muted small">Small numbers = change since the previous scan.</p>' : ''}
+    <button class="btn ghost danger" data-act="scan-del" data-id="${x.id}">Delete scan</button>`);
+}
+function scanForm() {
+  const today = new Date(); const iso = new Date(today.getTime() - today.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  const fld = (F) => `<label class="field">${F[1]}${F[2] ? ' (' + F[2] + ')' : ''}<input name="${F[0]}" type="number" step="any" inputmode="decimal"${F[0] === 'weight' ? ' required' : ''}></label>`;
+  openSheet(`<h2>Add body scan</h2><p class="muted">Copy the numbers from your scale app. Leave empty what it doesn't show.</p>
+    <form id="scf" class="form">
+    <div class="grid2"><label class="field">Date<input name="date" type="date" value="${iso}" required></label>
+    <label class="field">When<select name="cond">${Object.entries(SCAN_COND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
+    <div class="grid2">${SCAN_F.map(fld).join('')}</div>
+    <button class="btn primary big">Save scan</button></form>`, (sh) => {
+    $('#scf', sh).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const f = ev.target, [y, m, d] = f.date.value.split('-').map(Number);
+      const x = { id: uid(), date: new Date(y, m - 1, d, 8).getTime(), cond: f.cond.value };
+      for (const F of SCAN_F) { const v = f[F[0]].value; if (v !== '') x[F[0]] = +v; }
+      S.scans = S.scans || []; S.scans.push(x);
+      commit(true); closeSheet(); render(); toast('Scan saved');
+    });
+  });
+}
+
 function vProgress() {
   const body = [...S.body].sort((a, z) => a.date - z.date);
   const kg = latestWeight();
@@ -366,6 +443,8 @@ function vProgress() {
     <div class="stats"><div><b>${first}</b><small>start kg</small></div><div><b>${fmtW(Math.round(kg * 10) / 10)}</b><small>now kg</small></div><div><b>${fmtW(Math.max(0, Math.round((kg - S.profile.goalWeight) * 10) / 10))}</b><small>to go kg</small></div></div>
     <p class="muted small">Weigh in the morning, after the toilet, before eating. Watch the weekly trend — daily numbers jump around with water.</p>
   </section>
+
+  ${scanCard()}
 
   <section class="card">
     <div class="split"><h3>Waist</h3><small class="muted">best belly-fat tracker</small></div>
@@ -1541,6 +1620,9 @@ const A = {
   noop: () => toast('Finish your current workout first'),
   start: (el) => startWorkout(+el.dataset.day),
   weigh: weighForm,
+  'scan-add': scanForm,
+  'scan-view': (el) => scanView(el.dataset.id),
+  'scan-del': (el) => { if (!confirm('Delete this scan?')) return; S.scans = (S.scans || []).filter((x) => x.id !== el.dataset.id); commit(true); closeSheet(); render(); },
   'sheet-close': closeSheet,
   'ex-detail': (el) => exDetail(el.dataset.id),
   'wo-detail': (el) => woDetail(el.dataset.id),
