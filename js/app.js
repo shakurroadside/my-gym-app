@@ -76,6 +76,17 @@ if (!S.migr.scan1) {
     bmr: 1780, ffm: 65.3, whr: 0.96, trunkFat: 9.21, smi: 8.3 });
   S.migr.scan1 = true;
 }
+// First morning scan (before breakfast, after the toilet) — the real baseline.
+if (!S.migr.scan2) {
+  const d = new Date(2026, 11, 20, 8, 0).getTime();
+  S.scans = S.scans || [];
+  S.scans.push({ id: 'scan-morning1', date: d, cond: 'morning',
+    weight: 81.2, bf: 20, fatKg: 16.24, skm: 41.9, muscle: 61.71, visceral: 8, water: 57.8, protein: 18.1,
+    bmr: 1773, ffm: 65, whr: 0.98, trunkFat: 8.93, smi: 8.2 });
+  S.body = S.body || [];
+  if (!S.body.some((b) => dayKey(b.date) === dayKey(d))) S.body.push({ id: 'w-scan-morning1', date: d, kg: 81.2 });
+  S.migr.scan2 = true;
+}
 // Block 2 (week 8+): barbell back squat replaces goblet squat on Friday.
 function applyBlock2() {
   if (S.migr.block2 || !S.program?.start) return false;
@@ -365,7 +376,10 @@ function scanCard() {
   const sc = scansSorted();
   const add = '<button class="btn sm" data-act="scan-add">+ Add scan</button>';
   if (!sc.length) return `<section class="card"><div class="split"><h3>Body scan</h3>${add}</div><p class="muted small">Enter the numbers from your smart scale to track fat vs muscle.</p></section>`;
-  const f = sc[0], l = sc[sc.length - 1];
+  const l = sc[sc.length - 1];
+  const same = sc.filter((x) => x.cond === l.cond);
+  const f = same.length > 1 ? same[0] : sc[0];
+  const mixed = sc.length > 1 && f.cond !== l.cond;
   const tile = (k) => { const F = SCAN_F.find((x) => x[0] === k); return l[k] == null ? '' : `<div><b>${fmtW(l[k])}${F[2] === '%' ? '%' : ''}</b><small>${F[1]}${F[2] && F[2] !== '%' ? ' ' + F[2] : ''}</small>${sc.length > 1 ? scanDelta(k, f, l, F[3]) : ''}</div>`; };
   let check = '';
   if (sc.length > 1 && f.skm != null && l.skm != null) {
@@ -378,6 +392,7 @@ function scanCard() {
   return `<section class="card">
     <div class="split"><h3>Body scan</h3>${add}</div>
     <p class="muted small">Latest: ${fmtDate(l.date, { day: 'numeric', month: 'short' })} · ${SCAN_COND[l.cond] || ''}${sc.length > 1 ? ` · change since ${fmtDate(f.date, { day: 'numeric', month: 'short' })}` : ''}</p>
+    ${mixed ? '<p class="muted small">⚠️ Compared with a scan taken at a different time of day — small changes are just water. From your next morning scan, it compares morning with morning.</p>' : ''}
     <div class="stats scan-stats">${['bf', 'skm', 'trunkFat', 'visceral'].map(tile).join('')}</div>
     ${check}
     ${bfPts.length > 1 ? `<h4>Body fat %</h4>${lineChart(bfPts, { unit: '%' })}` : ''}
