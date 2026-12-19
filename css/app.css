@@ -400,3 +400,12 @@ select { font: inherit; color: inherit; background: var(--card2, transparent); b
 .felt { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
 .felt span { flex: 1 1 100%; color: var(--muted); }
 .chip.on.bad { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+/* watch */
+.watch .stats { grid-template-columns: repeat(3, 1fr); }
+.watch .sug { margin-top: 8px; }
+ol.steps { padding: 0; margin: 12px 0; list-style: none; display: grid; gap: 12px; }
+ol.steps li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 14px; line-height: 1.45; }
+ol.steps li > b { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 13px; }
+ol.steps code { background: var(--card2); border-radius: 5px; padding: 1px 5px; font-size: 13px; }
+textarea { width: 100%; font: 13px/1.4 ui-monospace, monospace; color: inherit; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }

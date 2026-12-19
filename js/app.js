@@ -9,6 +9,7 @@ import { HOWTO, breathing, tempo } from './howto.js';
 import { FOODS, FOOD, FOOD_CATS, MEALS, MEAL_SLOTS, itemTotals } from './foods.js';
 import { GYM, GYM_NAME, NOT_HERE } from './gym.js';
 import { getKey, setKey, estimatePlate, extractRecipe } from './ai.js';
+import { parseWatch, applyWatch, watchSummary, watchWeek } from './watch.js';
 
 let S = load();
 S.migr = S.migr || {};
@@ -254,6 +255,7 @@ function vToday() {
     <div class="bar"><span style="width:${pct}%"></span></div>
     <p class="muted small">${T.toLose > 0 ? `${fmtW(Math.round(T.toLose * 10) / 10)} kg to go · about ${T.weeks} weeks at 0.5 kg/week (${fmtDate(Date.now() + T.weeks * 6048e5, { day: 'numeric', month: 'short', year: 'numeric' })})` : '🎉 Goal reached! Set a new one in Settings.'}</p>
   </section>
+  ${watchCard()}
 
   <section class="card">
     ${(() => { const ph = phase(S.program.start); return `<div class="phase ${ph.name.toLowerCase()}"><b>Block ${ph.block} · Week ${ph.week} of 7 · ${ph.name}</b><small>${ph.msg}</small></div>`; })()}
@@ -433,6 +435,74 @@ function scanForm() {
   });
 }
 
+// ---------- Watch (Amazfit → Zepp → Apple Health → Shortcut) ----------
+const stepGoal = () => +S.settings.stepGoal || 8000;
+function watchCard() {
+  const W = watchSummary(S, stepGoal());
+  const paste = '<button class="btn sm primary" data-act="watch-paste">📥 Paste watch data</button>';
+  if (!W) return `<section class="card"><div class="split"><div><p class="eyebrow">Watch</p><h3>⌚ Connect your Amazfit</h3></div></div><p class="muted small">Steps, sleep and resting heart rate from Zepp → Apple Health, in one tap each morning.</p><div class="btn-row"><button class="btn sm" data-act="watch-setup">Set up (5 min)</button>${paste}</div></section>`;
+  const age = W.last ? Math.floor((Date.now() - W.last) / 864e5) : null;
+  const pct = W.stepsY != null ? Math.min(100, (W.stepsY / stepGoal()) * 100) : 0;
+  return `<section class="card watch">
+    <div class="split"><div><p class="eyebrow">Watch${age ? ` · synced ${age} day${age > 1 ? 's' : ''} ago` : ' · synced today'}</p><h3>⌚ Recovery</h3></div>${paste}</div>
+    <div class="stats"><div><b>${W.stepsY != null ? W.stepsY.toLocaleString() : '—'}</b><small>steps yesterday</small></div><div><b>${W.sleep != null ? W.sleep + ' h' : '—'}</b><small>sleep</small></div><div><b>${W.rhr ?? '—'}</b><small>resting HR${W.rhrEst ? '*' : ''}${W.rhrAvg ? ` · avg ${W.rhrAvg}` : ''}</small></div></div>
+    ${W.stepsY != null ? `<div class="bar thin2"><span style="width:${pct}%"></span></div><p class="muted small">Step goal ${stepGoal().toLocaleString()}</p>` : ''}
+    ${W.tips.length ? W.tips.map((t) => `<p class="sug down">${t}</p>`).join('') : '<p class="sug up">✅ Recovered — train as planned.</p>'}
+    ${W.rhrEst ? '<p class="muted small">* estimated from your lowest night-time heart rate.</p>' : ''}
+  </section>`;
+}
+function watchProgress() {
+  const D = S.watch?.days || {};
+  const ks = Object.keys(D).sort().slice(-30);
+  if (!ks.length) return '';
+  const ts = (k) => new Date(k + 'T12:00').getTime();
+  const pts = (f) => ks.filter((k) => D[k][f] != null).map((k) => ({ x: ts(k), y: D[k][f] }));
+  const st = pts('steps').filter((x) => dayKey(x.x) !== dayKey(Date.now())), sl = pts('sleep'), hr = pts('rhr'); // today's steps are still counting
+  return `<section class="card"><div class="split"><h3>⌚ Watch</h3><small class="muted">last 30 days</small></div>
+    ${st.length ? `<h4>Steps</h4>${lineChart(st, { goal: stepGoal(), decimals: 0 })}` : ''}
+    ${hr.length ? `<h4>Resting heart rate</h4>${lineChart(hr, { unit: ' bpm', decimals: 0 })}<p class="muted small">Going down over weeks = your heart is getting fitter.</p>` : ''}
+    ${sl.length ? `<h4>Sleep (hours)</h4>${lineChart(sl, { goal: 7, unit: ' h' })}` : ''}
+  </section>`;
+}
+function watchImport(text) {
+  const P = parseWatch(text);
+  if (!P.lines) return false;
+  const r = applyWatch(S, P);
+  commit(true); closeSheet(); render();
+  toast(`⌚ Synced ${r.days} day${r.days === 1 ? '' : 's'}${r.workouts ? ` · heart rate for ${r.workouts} workout${r.workouts > 1 ? 's' : ''}` : ''}`);
+  return true;
+}
+function watchPasteSheet(msg = '') {
+  openSheet(`<h2>📥 Paste watch data</h2>${msg ? `<p class="sug down">${msg}</p>` : ''}
+    <p class="muted">Run <b>My Gym Sync</b> in Shortcuts first, then long-press the box below → Paste.</p>
+    <form id="wpf" class="form"><textarea name="t" rows="6" placeholder="ST;2026-12-20T00:00:00-07:00;8123"></textarea>
+    <button class="btn primary big">Import</button></form>
+    <button class="link inline small" data-act="watch-setup">How to set up the Shortcut</button>`, (sh) => {
+    $('#wpf', sh).addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      if (!watchImport(ev.target.t.value)) toast('No watch data found in that text');
+    });
+  });
+}
+function watchSetup() {
+  const step = (n, t) => `<li><b>${n}</b><div>${t}</div></li>`;
+  openSheet(`<h2>⌚ Set up My Gym Sync</h2>
+  <p class="muted">One-time, about 5 minutes. Zepp → Apple Health must be on (it is ✓).</p>
+  <ol class="steps">
+    ${step(1, 'Open <b>Shortcuts</b> → <b>+</b> → name it <b>My Gym Sync</b>.')}
+    ${step(2, '<b>Steps.</b> Add <b>Find Health Samples</b>: Type <b>Steps</b>, filter <b>Start Date is in the last 7 days</b>, <b>Group By: Day</b>.<br>Add <b>Repeat with Each</b>. Inside it add a <b>Text</b> action and type <code>ST;</code> then insert <i>Repeat Item</i> → <b>Start Date</b>, type <code>;</code>, insert <i>Repeat Item</i> → <b>Value</b>.<br>After <b>End Repeat</b>, add <b>Set Variable</b> → name <code>steps</code>.')}
+    ${step(3, '<b>Date format (important).</b> In every Text action, tap the Start Date / End Date bubble → <b>Date Format: ISO 8601</b> → turn on <b>Include ISO 8601 Time</b>.')}
+    ${step(4, '<b>Resting heart rate.</b> Same as step 2 with Type <b>Resting Heart Rate</b>, last 7 days, no grouping. Text: <code>RHR;</code>Start Date<code>;</code>Value. Variable <code>rhr</code>.')}
+    ${step(5, '<b>Sleep.</b> Find Health Samples, Type <b>Sleep Analysis</b>, last <b>3</b> days. Text: <code>SL;</code>Start Date<code>;</code>End Date<code>;</code>Value. Variable <code>sleep</code>.')}
+    ${step(6, '<b>Heart rate</b> (for workouts, and a backup resting HR). Type <b>Heart Rate</b>, last <b>2</b> days. Text: <code>HR;</code>Start Date<code>;</code>Value. Variable <code>hr</code>.')}
+    ${step(7, 'Add a <b>Text</b> action with the 4 variables, each on its own line: <code>steps</code>, <code>rhr</code>, <code>sleep</code>, <code>hr</code>. Then add <b>Copy to Clipboard</b> and <b>Show Notification</b> “Open My Gym → Paste watch data”.')}
+    ${step(8, 'Tap ▶ to run it once and allow Health access for everything.')}
+    ${step(9, '<b>Make it automatic:</b> Shortcuts → <b>Automation</b> → <b>+</b> → <b>Time of Day</b> 8:00 AM, daily → <b>Run Immediately</b> → My Gym Sync.')}
+  </ol>
+  <p class="muted small">Each morning: open My Gym → tap <b>📥 Paste watch data</b> → tap <b>Paste</b> when the iPhone asks. If Zepp doesn't send “Resting Heart Rate” to Health, step 4 finds nothing — that's OK, the app estimates it from your night heart rate.</p>
+  <button class="btn big" data-act="watch-manual">Paste manually instead</button>`);
+}
+
 function vProgress() {
   const body = [...S.body].sort((a, z) => a.date - z.date);
   const kg = latestWeight();
@@ -465,6 +535,7 @@ function vProgress() {
   </section>
 
   ${scanCard()}
+  ${watchProgress()}
 
   <section class="card">
     <div class="split"><h3>Waist</h3><small class="muted">best belly-fat tracker</small></div>
@@ -1022,6 +1093,10 @@ function vCheckin() {
   }
   const flop = [...new Set(wos.flatMap((w) => w.entries.filter((e) => e.felt === -1).map((e) => getEx(e.exId)?.name).filter(Boolean)))];
   if (flop.length) rec.push(['🎯', `Didn't feel it: ${flop.slice(0, 4).join(', ')}. Go ~10% lighter with 3 s down and a 1 s squeeze. If it keeps happening, ask your coach to swap it.`]);
+  const ww = watchWeek(S, ws, we);
+  if (ww.steps) rec.push(['🚶', `Steps averaged ${Math.round(ww.steps.v).toLocaleString()}/day (goal ${stepGoal().toLocaleString()}).${ww.steps.v < stepGoal() * 0.9 ? ' Add a 20–30 min walk on rest days — steps are the easiest fat burner.' : ' Great — keep it up.'}`]);
+  if (ww.sleep) rec.push(['😴', `Sleep averaged ${Math.round(ww.sleep.v * 10) / 10} h.${ww.sleep.v < 7 ? ' Under 7 h makes fat loss harder and hunger stronger — aim for 7–8 h.' : ' Good recovery.'}`]);
+  if (ww.rhr) rec.push(['❤️', `Resting heart rate averaged ${Math.round(ww.rhr.v)} bpm. Lower over the weeks = fitter.`]);
   if (prs.length) rec.push(['🏆', `New records: ${prs.slice(0, 4).join(', ')}${prs.length > 4 ? '…' : ''}.`]);
   rec.push(['🗓', nextPh.name === 'Deload' ? 'Next week is a DELOAD: same weights, half the sets. The app does it for you.' : nextPh.name === 'Learn' ? 'Next week: leave ~3 reps in reserve and nail your form.' : 'Next week: push to 1–2 reps in reserve and beat last week by one rep or one weight step.']);
 
@@ -1084,6 +1159,8 @@ function vSettings() {
     <h3>Workout</h3>
     <label class="toggle"><span>Beep when rest is over</span><input type="checkbox" data-in="setting" data-f="sound" ${S.settings.sound ? 'checked' : ''}></label>
     <label class="toggle"><span>Soft ticks in the tempo guide</span><input type="checkbox" data-in="setting" data-f="tempoSound" ${S.settings.tempoSound !== false ? 'checked' : ''}></label>
+    <label>Daily step goal<input type="number" inputmode="numeric" data-in="setting" data-f="stepGoal" value="${stepGoal()}"></label>
+    <button class="link inline small" data-act="watch-setup">⌚ Watch sync setup guide</button>
     <p class="muted small">Sounds mix with your music — they never pause it. iPhone on silent = no sounds (the screen still guides you).</p>
     <p class="muted small">Each exercise remembers its own unit (kg or lb) and weight jump — change them on the exercise's page or by tapping the KG/LB header during a workout.</p>
   </section>
@@ -1598,7 +1675,7 @@ function weighForm() {
 function woDetail(id) {
   const w = S.workouts.find((x) => x.id === id);
   if (!w) return;
-  openSheet(`<h2>${esc(w.dayName)}</h2><p class="muted">${fmtDate(w.start, { weekday: 'long', day: 'numeric', month: 'long' })} · ${fmtDur(w.end - w.start)}</p>
+  openSheet(`<h2>${esc(w.dayName)}</h2><p class="muted">${fmtDate(w.start, { weekday: 'long', day: 'numeric', month: 'long' })} · ${fmtDur(w.end - w.start)}${w.hr ? ` · ❤️ avg ${w.hr.avg} / max ${w.hr.max} bpm` : ''}</p>
     ${(w.cardio || []).map((c) => `<p>🏃 ${esc(getEx(c.exId)?.name)}: ${c.min} min${c.speed ? ` @ ${c.speed} km/h` : ''}${c.incline ? `, ${c.incline}%` : ''}</p>`).join('')}
     <ul class="hist">${w.entries.map((e) => {
       const ex = getEx(e.exId);
@@ -1733,6 +1810,14 @@ const A = {
   start: (el) => startWorkout(+el.dataset.day),
   weigh: weighForm,
   'scan-add': scanForm,
+  'watch-setup': watchSetup,
+  'watch-manual': () => watchPasteSheet(),
+  'watch-paste': async () => {
+    let t = '';
+    try { t = await navigator.clipboard.readText(); } catch {}
+    if (t && watchImport(t)) return;
+    watchPasteSheet(t ? 'The clipboard doesn\'t contain watch data — run My Gym Sync first.' : '');
+  },
   'scan-view': (el) => scanView(el.dataset.id),
   'scan-del': (el) => { if (!confirm('Delete this scan?')) return; S.scans = (S.scans || []).filter((x) => x.id !== el.dataset.id); commit(true); closeSheet(); render(); },
   'sheet-close': closeSheet,
