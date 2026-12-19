@@ -87,6 +87,11 @@ if (!S.migr.scan2) {
   if (!S.body.some((b) => dayKey(b.date) === dayKey(d))) S.body.push({ id: 'w-scan-morning1', date: d, kg: 81.2 });
   S.migr.scan2 = true;
 }
+// User only scans in the morning from now on — remove the after-workout night scan.
+if (!S.migr.scan1del) {
+  S.scans = (S.scans || []).filter((x) => x.id !== 'scan-first');
+  S.migr.scan1del = true;
+}
 // Block 2 (week 8+): barbell back squat replaces goblet squat on Friday.
 function applyBlock2() {
   if (S.migr.block2 || !S.program?.start) return false;
